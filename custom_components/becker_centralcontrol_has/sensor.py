@@ -140,7 +140,7 @@ class BeckerSensor(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return the device information."""
         return DeviceInfo(
-            identifiers={(DOMAIN, self._item.get("id"))},
+            identifiers={(DOMAIN, f"{self._central_control.prefix}{self._item.get('id')}")},
             manufacturer=MANUFACTURER,
             name=self._item.get("name"),
         )

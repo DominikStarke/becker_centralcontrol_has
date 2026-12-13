@@ -44,6 +44,7 @@ def _install_homeassistant_stubs() -> None:
         pass
 
     class Platform:
+        CLIMATE = "climate"
         COVER = "cover"
         LIGHT = "light"
         SCENE = "scene"
@@ -110,3 +111,18 @@ def test_end_stops_keep_existing_state_mapping() -> None:
     assert _cover(invert_position=False, position=100).is_closed is False
     assert _cover(invert_position=True, position=0).is_closed is False
     assert _cover(invert_position=True, position=100).is_closed is True
+
+
+def test_unique_id_keeps_plain_id_without_prefix() -> None:
+    """Existing installations without a prefix keep their unique ids."""
+
+    assert _cover(invert_position=False, position=0).unique_id == "1"
+
+
+def test_unique_id_uses_prefix_for_second_central_control() -> None:
+    """A prefix keeps ids of a second CentralControl apart from the first."""
+
+    central_control = SimpleNamespace(prefix="og_", invert_position=False)
+    cover = BeckerCover(central_control=central_control, item={"id": 1, "name": "Test"})
+    assert cover.unique_id == "og_1"
+    assert cover.device_info["identifiers"] == {("becker_centralcontrol_has", "og_1")}

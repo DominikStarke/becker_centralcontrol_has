@@ -71,8 +71,8 @@ class BeckerLight(LightEntity):
 
     @property
     def unique_id(self) -> str:
-        """The items unique id."""
-        return str(self._item.get("id"))
+        """The items unique id, prefixed so several CentralControls can coexist."""
+        return f"{self._central_control.prefix}{self._item.get('id')}"
 
     @property
     def name(self) -> str:
@@ -103,7 +103,7 @@ class BeckerLight(LightEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the light on."""
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="switch",
             value=1,
         )
@@ -111,7 +111,7 @@ class BeckerLight(LightEntity):
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the the light off."""
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="switch",
             value=0,
         )
@@ -122,7 +122,7 @@ class BeckerLight(LightEntity):
 
     async def async_update(self) -> None:
         """Update brightness."""
-        state = await self._central_control.get_state(item_id=int(self.unique_id))
+        state = await self._central_control.get_state(item_id=int(self._item.get("id")))
         if state.get("value", None) is not None:
             self._attr_is_on = bool(state.get("value"))
             self._attr_brightness = int(state.get("value"))
