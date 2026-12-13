@@ -106,8 +106,8 @@ class BeckerCover(CoverEntity):
 
     @property
     def unique_id(self) -> str:
-        """The items unique id."""
-        return str(self._item.get("id"))
+        """The items unique id, prefixed so several CentralControls can coexist."""
+        return f"{self._central_control.prefix}{self._item.get('id')}"
 
     @property
     def name(self) -> str:
@@ -150,7 +150,7 @@ class BeckerCover(CoverEntity):
         direction = -1 if self.reversed else 1
 
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="move",
             value=direction,
         )
@@ -160,7 +160,7 @@ class BeckerCover(CoverEntity):
         direction = 1 if self.reversed else -1
 
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="move",
             value=direction,
         )
@@ -168,7 +168,7 @@ class BeckerCover(CoverEntity):
     async def async_stop_cover(self, **kwargs: Any) -> None:
         """Stop the cover."""
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="move",
             value=0,
         )
@@ -181,7 +181,7 @@ class BeckerCover(CoverEntity):
             value = 100 - value
 
         await self._central_control.group_send_command(
-            group_id=int(self.unique_id),
+            group_id=int(self._item.get("id")),
             command="moveto",
             value=value,
         )
@@ -192,7 +192,7 @@ class BeckerCover(CoverEntity):
 
     async def async_update(self) -> None:
         """Update brightness."""
-        state = await self._central_control.get_state(item_id=int(self.unique_id))
+        state = await self._central_control.get_state(item_id=int(self._item.get("id")))
         if state is not None and state.get("value", None) is not None:
             if self.reversed:
                 self._attr_current_cover_position = int(state.get("value", "0"))
