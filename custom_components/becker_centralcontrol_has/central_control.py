@@ -57,6 +57,9 @@ class CentralControl:
                     url=self.address,
                     data=json.dumps(data) + "\0",
                     headers=self._headers,
+                    # asyncio.timeout can't cancel the thread, so let requests
+                    # give up on its own shortly afterwards
+                    timeout=timeout + 1,
                 )
 
                 return json.loads(response.content.decode("utf-8").replace("\0", ""))
