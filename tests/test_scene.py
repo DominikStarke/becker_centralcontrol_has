@@ -32,8 +32,10 @@ def _install_homeassistant_stubs() -> None:
         pass
 
     class Platform:
+        CLIMATE = "climate"
         COVER = "cover"
         LIGHT = "light"
+        NUMBER = "number"
         SCENE = "scene"
         SENSOR = "sensor"
 

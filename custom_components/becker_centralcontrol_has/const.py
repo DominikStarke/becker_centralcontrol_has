@@ -14,6 +14,7 @@ PLATFORMS: list[Platform] = [
 ]
 DOMAIN = "becker_centralcontrol_has"
 MANUFACTURER = "Becker Antriebe GmbH"
+SERVICE_RESTART_CENTRAL_CONTROL = "restart_central_control"
 
 
 class DEVICE_TYPES(StrEnum):
