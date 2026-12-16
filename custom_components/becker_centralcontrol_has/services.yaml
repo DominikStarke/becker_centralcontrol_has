@@ -1,0 +1,6 @@
+restart_central_control:
+  fields:
+    host_address:
+      required: false
+      selector:
+        text:

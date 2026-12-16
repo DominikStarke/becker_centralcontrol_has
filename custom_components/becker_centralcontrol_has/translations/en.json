@@ -54,5 +54,17 @@
         "name": "Temperature"
       }
     }
+  },
+  "services": {
+    "restart_central_control": {
+      "name": "Restart CentralControl",
+      "description": "Reboots the CentralControl and waits for it to respond again.",
+      "fields": {
+        "host_address": {
+          "name": "Host address",
+          "description": "Only needed when multiple CentralControls are configured."
+        }
+      }
+    }
   }
 }

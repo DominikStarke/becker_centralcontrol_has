@@ -54,5 +54,17 @@
         "name": "Temperatur"
       }
     }
+  },
+  "services": {
+    "restart_central_control": {
+      "name": "CentralControl neu starten",
+      "description": "Startet die CentralControl neu und wartet auf ihre Erreichbarkeit.",
+      "fields": {
+        "host_address": {
+          "name": "Geräteadresse",
+          "description": "Nur erforderlich, wenn mehrere CentralControls konfiguriert sind."
+        }
+      }
+    }
   }
 }
