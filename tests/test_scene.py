@@ -35,6 +35,7 @@ def _install_homeassistant_stubs() -> None:
         CLIMATE = "climate"
         COVER = "cover"
         LIGHT = "light"
+        NUMBER = "number"
         SCENE = "scene"
         SENSOR = "sensor"
 
