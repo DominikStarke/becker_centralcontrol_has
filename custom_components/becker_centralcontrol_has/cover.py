@@ -182,25 +182,28 @@ class BeckerCover(CoverEntity):
         """Poll until the target is reached or the position stops changing."""
         began = changed = time.monotonic()
         last = self._attr_current_cover_position
-        while time.monotonic() - began < MOVE_TIMEOUT:
-            await asyncio.sleep(MOVE_POLL_INTERVAL)
-            await self.async_update()
-            position = self._attr_current_cover_position
-            if position != last:
-                changed = time.monotonic()
-                # After a stop command the cover stays "not moving"
-                if self._moving and last is not None and position is not None:
-                    self._moving = "opening" if position > last else "closing"
-                last = position
-            if target is not None and position is not None:
-                if abs(position - target) <= 1:
+        try:
+            while time.monotonic() - began < MOVE_TIMEOUT:
+                await asyncio.sleep(MOVE_POLL_INTERVAL)
+                await self.async_update()
+                position = self._attr_current_cover_position
+                if position != last:
+                    changed = time.monotonic()
+                    # After a stop command the cover stays "not moving"
+                    if self._moving and last is not None and position is not None:
+                        self._moving = "opening" if position > last else "closing"
+                    last = position
+                if target is not None and position is not None:
+                    if abs(position - target) <= 1:
+                        break
+                if time.monotonic() - changed >= MOVE_STABLE_TIME:
                     break
-            if time.monotonic() - changed >= MOVE_STABLE_TIME:
-                break
+                self.async_write_ha_state()
+        finally:
+            # Always clear the movement state, also on unexpected errors or
+            # cancellation, so the cover cannot stay "opening"/"closing".
+            self._moving = None
             self.async_write_ha_state()
-
-        self._moving = None
-        self.async_write_ha_state()
 
     async def async_close_cover(self, **kwargs: Any) -> None:
         """Close the cover."""
