@@ -1,5 +1,7 @@
 """Tests for the CentralControl API client."""
 
+import asyncio
+import contextlib
 import importlib.util
 import json
 from pathlib import Path
@@ -122,13 +124,61 @@ async def test_restart_raises_if_device_does_not_recover() -> None:
 
 
 async def test_restart_rejects_concurrent_attempt() -> None:
-    """Reject another restart while the lock is held."""
+    """Reject another restart while the guard is set."""
     central_control = CentralControl("192.168.1.64")
+    central_control._restart_active = True
 
-    async with central_control._restart_lock:
+    try:
+        await central_control.async_restart()
+    except RuntimeError as err:
+        assert "already in progress" in str(err)
+    else:
+        raise AssertionError("Expected concurrent restart to be rejected")
+
+
+async def test_concurrent_restarts_run_exactly_one_and_guard_recovers() -> None:
+    """Two simultaneous restarts run exactly one; the guard clears after end."""
+    central_control = CentralControl("192.168.1.64")
+    calls: list[float] = []
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_restart(recovery_timeout: float) -> None:
+        calls.append(recovery_timeout)
+        started.set()
+        await release.wait()
+
+    with patch.object(central_control, "_async_restart", new=slow_restart):
+        first = asyncio.create_task(central_control.async_restart())
+        await started.wait()
+
+        # The second call must be rejected immediately while the first runs.
         try:
             await central_control.async_restart()
         except RuntimeError as err:
             assert "already in progress" in str(err)
         else:
             raise AssertionError("Expected concurrent restart to be rejected")
+
+        release.set()
+        await first
+
+    assert calls == [300], "exactly one reboot may run"
+
+    # After completion a new restart is possible again.
+    with patch.object(central_control, "_async_restart", new=AsyncMock()) as second:
+        await central_control.async_restart()
+        second.assert_awaited_once_with(300)
+
+    # Cancellation also clears the guard.
+    started.clear()
+    with patch.object(central_control, "_async_restart", new=slow_restart):
+        task = asyncio.create_task(central_control.async_restart())
+        await started.wait()
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    with patch.object(central_control, "_async_restart", new=AsyncMock()) as third:
+        await central_control.async_restart()
+        third.assert_awaited_once_with(300)

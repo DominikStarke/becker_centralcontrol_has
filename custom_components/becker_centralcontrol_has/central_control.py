@@ -29,7 +29,7 @@ class CentralControl:
 
         self._prefix = f"{prefix}_" if prefix else ""
         self._invert_position = invert_position
-        self._restart_lock = asyncio.Lock()
+        self._restart_active = False
         self.address = f"http://{address}/cgi-bin/cc51rpc.cgi"
         self._headers = {
             "Origin": "https://gw.b-tronic.net",
@@ -101,11 +101,16 @@ class CentralControl:
 
     async def async_restart(self, recovery_timeout: float = 300) -> None:
         """Reboot the CentralControl and wait for it to respond again."""
-        if self._restart_lock.locked():
+        # Fail-fast guard: on the event loop the check and the set happen
+        # without an await in between, so two restarts can never run in
+        # parallel. The finally reset also covers cancellation.
+        if self._restart_active:
             raise RuntimeError("A CentralControl restart is already in progress")
-
-        async with self._restart_lock:
+        self._restart_active = True
+        try:
             await self._async_restart(recovery_timeout)
+        finally:
+            self._restart_active = False
 
     async def _async_restart(self, recovery_timeout: float) -> None:
         """Perform the reboot and wait for the device to recover."""
