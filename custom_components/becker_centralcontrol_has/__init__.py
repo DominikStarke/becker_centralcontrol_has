@@ -2,13 +2,65 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .central_control import CentralControl
-from .const import PLATFORMS
+from .const import DOMAIN, PLATFORMS, SERVICE_RESTART_CENTRAL_CONTROL
+
+if TYPE_CHECKING:
+    from homeassistant.core import ServiceCall
 
 type CentralControlConfigEntry = ConfigEntry[CentralControl]
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register services for the integration."""
+    import voluptuous as vol
+
+    async def async_restart_central_control(call: ServiceCall) -> None:
+        """Restart a configured CentralControl."""
+        from homeassistant.config_entries import ConfigEntryState
+        from homeassistant.exceptions import HomeAssistantError
+
+        entries = [
+            entry
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.state is ConfigEntryState.LOADED
+        ]
+        host_address = call.data.get("host_address")
+        if host_address is not None:
+            entries = [
+                entry
+                for entry in entries
+                if entry.data.get("host_address") == host_address
+            ]
+
+        if not entries:
+            raise HomeAssistantError(
+                "No matching CentralControl config entry is loaded"
+            )
+        if len(entries) != 1:
+            raise HomeAssistantError(
+                "Specify host_address when multiple CentralControls are configured"
+            )
+
+        try:
+            await entries[0].runtime_data.async_restart()
+        except (ConnectionError, TimeoutError, RuntimeError) as err:
+            raise HomeAssistantError(
+                f"Restarting the CentralControl failed: {err}"
+            ) from err
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RESTART_CENTRAL_CONTROL,
+        async_restart_central_control,
+        schema=vol.Schema({vol.Optional("host_address"): str}),
+    )
+    return True
 
 
 async def async_setup_entry(

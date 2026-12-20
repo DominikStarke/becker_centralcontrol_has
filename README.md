@@ -45,6 +45,12 @@ _Note:_ Sometimes only 1 device is listed. After selection the other devices wil
 ![Step 5](assets/5.png)
 Devices are mapped to entities and added accordingly
 
+## Restarting a CentralControl
+
+The `becker_centralcontrol_has.restart_central_control` service reboots a loaded
+CentralControl and waits up to five minutes for it to respond again. If multiple
+CentralControls are configured, provide the `host_address` field to select one.
+
 ## Zero-Conf / MDNS / AVAHI
 
 Currently not supported.

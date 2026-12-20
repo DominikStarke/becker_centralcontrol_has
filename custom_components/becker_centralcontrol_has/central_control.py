@@ -2,8 +2,11 @@
 
 import asyncio
 import json
+import logging
 
 import requests
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class CentralControl:
@@ -26,6 +29,7 @@ class CentralControl:
 
         self._prefix = f"{prefix}_" if prefix else ""
         self._invert_position = invert_position
+        self._restart_lock = asyncio.Lock()
         self.address = f"http://{address}/cgi-bin/cc51rpc.cgi"
         self._headers = {
             "Origin": "https://gw.b-tronic.net",
@@ -48,7 +52,11 @@ class CentralControl:
         return self._invert_position
 
     async def _jrpc_request(
-        self, data: dict | list[dict], timeout: int = 10
+        self,
+        data: dict | list[dict],
+        timeout: int = 10,
+        *,
+        raise_on_timeout: bool = False,
     ) -> dict | list | None:
         try:
             async with asyncio.timeout(timeout):
@@ -57,20 +65,96 @@ class CentralControl:
                     url=self.address,
                     data=json.dumps(data) + "\0",
                     headers=self._headers,
-                    # asyncio.timeout can't cancel the thread, so let requests
-                    # give up on its own shortly afterwards
-                    timeout=timeout + 1,
+                    # asyncio.timeout can't cancel the thread, so requests
+                    # gives up on its own: short connect timeout, read timeout
+                    # a bit below the asyncio deadline.
+                    timeout=(2, max(1, timeout - 3)),
                 )
 
                 return json.loads(response.content.decode("utf-8").replace("\0", ""))
         except TimeoutError:
-            if data is list:
+            if raise_on_timeout:
+                raise
+            if isinstance(data, list):
+                return []
+            return {}
+        except requests.exceptions.Timeout as err:
+            if raise_on_timeout:
+                raise TimeoutError("CentralControl request timed out") from err
+            if isinstance(data, list):
                 return []
             return {}
         except json.decoder.JSONDecodeError:
-            if data is list:
+            if isinstance(data, list):
                 return []
             return {}
+
+    async def _jrpc_method_request(
+        self, method: str, *, timeout: int
+    ) -> dict | list | None:
+        """Call a CentralControl systemd RPC method."""
+        return await self._jrpc_request(
+            data={"jsonrpc": "2.0", "id": 0, "method": method},
+            timeout=timeout,
+            raise_on_timeout=True,
+        )
+
+    async def async_restart(self, recovery_timeout: float = 300) -> None:
+        """Reboot the CentralControl and wait for it to respond again."""
+        if self._restart_lock.locked():
+            raise RuntimeError("A CentralControl restart is already in progress")
+
+        async with self._restart_lock:
+            await self._async_restart(recovery_timeout)
+
+    async def _async_restart(self, recovery_timeout: float) -> None:
+        """Perform the reboot and wait for the device to recover."""
+        ping_method = "systemd.info_ping"
+        reboot_method = "systemd.os_reboot"
+
+        try:
+            ping_response = await self._jrpc_method_request(ping_method, timeout=5)
+        except (TimeoutError, requests.exceptions.RequestException) as err:
+            # A timeout here means "device not answering", not a generic
+            # request failure; report it in the context of the restart.
+            raise ConnectionError(
+                "CentralControl did not respond to the initial ping"
+            ) from err
+        if not ping_response or (
+            isinstance(ping_response, dict) and "error" in ping_response
+        ):
+            raise ConnectionError("CentralControl did not respond to the initial ping")
+
+        deadline = asyncio.get_running_loop().time() + recovery_timeout
+        try:
+            reboot_response = await self._jrpc_method_request(reboot_method, timeout=10)
+            if isinstance(reboot_response, dict) and "error" in reboot_response:
+                raise ConnectionError(
+                    f"CentralControl rejected the reboot command: "
+                    f"{reboot_response['error']}"
+                )
+        except (TimeoutError, requests.exceptions.RequestException):
+            _LOGGER.debug("Connection closed while the CentralControl was rebooting")
+
+        await asyncio.sleep(2)
+        while True:
+            try:
+                ping_response = await self._jrpc_method_request(ping_method, timeout=5)
+                if ping_response and not (
+                    isinstance(ping_response, dict) and "error" in ping_response
+                ):
+                    _LOGGER.info("CentralControl is responding after reboot")
+                    return
+            except (TimeoutError, requests.exceptions.RequestException):
+                pass
+
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                raise TimeoutError(
+                    "CentralControl did not respond within "
+                    f"{recovery_timeout:g} seconds after reboot"
+                )
+            await asyncio.sleep(min(5, remaining))
 
     async def get_item_list(
         self,
